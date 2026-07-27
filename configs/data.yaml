@@ -1,0 +1,36 @@
+# 主线数据集：LEDGAR（LexGLUE 子任务）
+# 8 万条真实 SEC 合同条款，100 类主题分类，官方三分割，有已发表基线可对标。
+dataset:
+  name: ledgar
+  hf_repo: coastalcph/lex_glue
+  hf_config: ledgar
+  cache_dir: data/raw/ledgar
+  text_column: text
+  label_column: label
+  n_classes: 100
+  # 官方 split 行数，对不上就说明数据集版本变了，必须报错
+  expected_sizes:
+    train: 60000
+    validation: 10000
+    test: 10000
+
+# 对标目标（LexGLUE 官方 leaderboard，LEDGAR 测试集）
+# 你的 TF-IDF + XGBoost 目标：micro_f1 >= 0.85，能到 0.87 就追平 SVM 基线
+baselines:
+  tfidf_svm:    {micro_f1: 0.870, macro_f1: 0.814}
+  bert:         {micro_f1: 0.876, macro_f1: 0.818}
+  legal_bert:   {micro_f1: 0.882, macro_f1: 0.830}
+  caselaw_bert: {micro_f1: 0.883, macro_f1: 0.830}
+
+# 评估：100 类不平衡，accuracy 没有意义
+evaluation:
+  primary_metric: micro_f1
+  report: [micro_f1, macro_f1, accuracy]
+  # LEDGAR 用官方 split，不自己切。分组切分逻辑保留给无官方 split 的数据集。
+  use_official_split: true
+
+# 数据质量门禁（tests/fixtures/bad_dataset.csv 用来验证门禁有效）
+quality_gate:
+  max_duplicate_rate: 0.05
+  max_conflicting_label_rate: 0.0
+  min_rows: 100

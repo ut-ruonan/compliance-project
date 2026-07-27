@@ -1,0 +1,11 @@
+_reference/
+.venv/
+__pycache__/
+*.pyc
+.git/
+data/
+artifacts/
+mlruns/
+notebooks/
+notes/
+.pytest_cache/

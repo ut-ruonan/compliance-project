@@ -1,0 +1,29 @@
+# 参考代码：物理隔离，永远不进版本库
+_reference/
+
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# 数据与产物
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+artifacts/
+mlruns/
+*.pkl
+*.joblib
+*.index
+logs/
+
+.env
+.DS_Store
+.ipynb_checkpoints/
