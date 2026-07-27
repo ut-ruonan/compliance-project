@@ -36,13 +36,30 @@ def chunk_words(
       3. overlap >= chunk_size 时抛 ValueError（原版会死循环或步长为负）
       4. 空字符串 / 纯空白 → 返回空列表，不是 [Chunk("")]
       5. 短于 chunk_size 的文本 → 恰好 1 块
-
-    TODO(Day 1): 实现它。
-    提示：step = chunk_size - overlap；注意最后一块别产生重复的尾巴。
     """
-    raise NotImplementedError
+    if chunk_size <= 0:
+        raise ValueError(f"chunk_size 必须为正数，得到 {chunk_size}")
+    if overlap >= chunk_size:
+        raise ValueError(f"overlap({overlap}) 必须小于 chunk_size({chunk_size})，否则步长非正")
 
+    words = text.split()
+    steps = chunk_size - overlap
+    chunks = []
+    for i in range(0, len(words), steps):
+        piece = words[i : i + chunk_size]
+        chunk = Chunk(
+            text =" ".join(piece),
+            doc_id=doc_id,
+            index=len(chunks),
+            start_word=i
+        )
+        chunks.append(chunk)
 
+        if i + chunk_size >= len(words):
+            break
+
+    return chunks
+    
 def chunk_dataframe_column(
     df,
     text_col: str = "text",
@@ -50,13 +67,8 @@ def chunk_dataframe_column(
     chunk_size: int = 300,
     overlap: int = 50,
 ) -> list[Chunk]:
-    """对 DataFrame 的一列批量分块。
-
-    TODO(Day 1): 实现它。
-    注意一件事：这份数据有 88% 重复文本（I-01）。如果你原样分块，
-    FAISS 索引里会塞满同样的向量，检索结果全是重复的。
-    想清楚：这里要不要去重？去重之后来源信息怎么保留？
-    把你的决定写进 notes/day01_data.md —— 这是个设计选择，没有标准答案，
-    但面试时被问到"你怎么处理重复文档"，你得答得出来。
-    """
-    raise NotImplementedError
+   chunks = []
+    for _, row in df.iterrows():
+        doc_id = str(row[id_col]) if id_col else str(row.name)
+        chunks.extend(chunk_words(row[text_col], doc_id=doc_id, chunk_size=chunk_size, overlap=overlap))
+    return chunks

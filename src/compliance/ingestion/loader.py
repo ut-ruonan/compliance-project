@@ -25,13 +25,12 @@ class DataProfile:
     label_distribution: dict[int, float]
 
     def summary(self) -> str:
-        """TODO: 返回一段人能读的多行摘要，训练脚本启动时打印它。"""
-        return f"""
-            row number: {self.n_rows},
-            unique text: {self.n_unique_texts}(duplicate rate: {self.duplicate_rate:.1%}) ,
-            conflicting labels number: {self.n_conflicting_labels} ,
-            label distribution: {self.label_distribution}
-            """
+        top = sorted(self.label_distribution.items(), key=lambda kv: -kv[1])[:5]
+        return "\n".join([
+            f"rows={self.n_rows}  unique_texts={self.n_unique_texts}  dup_rate={self.duplicate_rate:.1%}",
+            f"conflicting_labels={self.n_conflicting_labels}",
+            f"top labels: " + ", ".join(f"{k}={v:.1%}" for k, v in top),
+        ])
 
 def load_config(path: str | Path = "configs/data.yaml") -> dict:
     """读 YAML 配置。

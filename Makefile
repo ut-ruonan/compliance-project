@@ -1,4 +1,4 @@
-.PHONY: setup lint test cov eda ledgar api ui clean
+.PHONY: setup lint test cov eda ledgar baseline train api ui clean
 
 VENV ?= .venv
 PY   := $(VENV)/bin/python
@@ -15,6 +15,9 @@ setup-data:
 
 setup-ml:
 	$(PIP) install -e ".[ml,data,dev]"
+
+setup-torch:
+	$(PIP) install -e ".[torch,ml,data,dev]"
 
 setup-rag:
 	$(PIP) install -e ".[rag,dev]"
@@ -33,6 +36,9 @@ cov:
 
 eda:
 	$(PY) scripts/eda_leakage.py
+
+baseline:
+	$(PY) scripts/day3_baseline.py
 
 ledgar:
 	$(PY) -c "from compliance.ingestion.datasets import download_ledgar; download_ledgar()"

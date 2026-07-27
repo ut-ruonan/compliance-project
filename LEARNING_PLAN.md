@@ -64,24 +64,53 @@
 - **拿 LEDGAR 跑一次 profile()**：真实数据的重复率是多少？会不会也被自己的门禁拒收？
   （会发生什么值得先猜一下，答案写进 notes）
 
-### Day 3–5　ML 层（重头戏，MLE 岗的核心）
-重写 `data_preprocessor.py`（721 行）+ `ml_classifier.py`（796 行，原版是残缺的）。
+### Day 3　参照系（半天指标 + 半天 baseline）
+**决定：ML 层用 PyTorch 手搓（工程层），但先建参照系。**
 
-**目标很明确：进 LexGLUE leaderboard 的 TF-IDF+SVM 区间（μ-F1 87.0）。**
+上午 —— 先写尺子，再量东西：
+- 实现 `ml/metrics.py`：`confusion_counts` / `micro_f1` / `macro_f1` / `evaluate` / `worst_classes`
+- 只用 numpy。`tests/test_metrics.py` 会拿 sklearn 交叉验证你的实现（15 条）
+- 其中一条会揭示一个恒等式，想明白再往下走
 
-- TF-IDF → XGBoost，100 类多分类
-- 指标用 micro-F1 / macro-F1（对标口径），accuracy 只作参考
-- 基线阶梯：多数类 → LogisticRegression → LinearSVC（复现 87.0）→ XGBoost
-- SHAP 解释（`shap_explainer.py`）
-- **MLflow 从第一次实验就接上**，每次 run 都 log
+下午 —— `python scripts/day3_baseline.py`，拿到四个数字：
+随机猜 0.01 → 多数类 ? → LogisticRegression ? → **LinearSVC 目标 0.870**
 
-产出：`experiments.md` 实验表 + README 对标表填数。
-若 μ-F1 落在 0.85–0.88，就可以主张"以约 1/100 推理成本达到 BERT 级效果"——
-而且这句话可被 leaderboard 验证。
+**红线：LinearSVC 复现不出 0.87±0.02 就不准进 Day 4。**
+那说明管线或指标有问题，带着坏管线去手搓神经网络＝三天白费。
 
-**加分项**：LexGLUE 官方 README 明确征集 XGBoost 结果（"report back the results.
-We are curious!"）。跑出来去他们 repo 开 discussion 提交，简历上就是
-"贡献结果至公开法律 NLP 基准榜单"。
+### Day 4–6　PyTorch 手搓（工程层）
+
+手搓的边界：用 `nn.Module` 和 `autograd`，不手推梯度。
+时间花在**训练工程**上，那才是 MLE 岗考的。
+
+**Day 4　数据层 + 第一个能跑的模型**
+- `ml/torch/vocab.py`：从训练集建词表，`<pad>` / `<unk>`，min_freq 截断
+- `ml/torch/dataset.py`：`Dataset` + `collate_fn`（变长序列 padding + 长度掩码）
+- `ml/torch/model.py`：fastText 风格 —— `EmbeddingBag` 或 embedding + 掩码均值池化 → MLP → 100 类
+- 先在 1000 条上跑通、**故意过拟合到 loss≈0**。过拟合不了说明模型或标签接错了
+
+**Day 5　训练工程（重点）**
+自己写完整 training loop，逐项加：
+- optimizer / scheduler（warmup + cosine）、梯度裁剪
+- early stopping on validation macro-F1（不是 loss）
+- checkpoint 保存与恢复、seed 复现性（torch/numpy/python 三处都要设）
+- device 管理（cpu / mps / cuda 自动选）
+- 每个 epoch 记进 MLflow
+- **写一条测试：同 seed 跑两次，loss 曲线必须逐位相同**
+
+**Day 6　小 Transformer + 对比**
+- 手写 multi-head attention + positional encoding，替换池化层
+- 三个模型在同一张表里对比：参数量 / 训练时长 / 推理延迟 / micro-F1 / macro-F1
+- 加上 Day 3 的 LinearSVC 和 leaderboard 上的 BERT
+
+**预期要提前接受**：手搓模型大概率落在 0.84–0.87，赢不了 BERT 的 0.876，
+也未必赢 TF-IDF+SVM 的 0.870。LEDGAR 的信号很表层，词袋吃得很好。
+**这不是失败** —— "我的神经网络没赢过 TF-IDF+SVM，这是我的分析和取舍"
+比 "我的模型 0.99" 可信一百倍，而且是能聊十分钟的面试话题。
+真正的产出是那张对比表 + 你能解释表里每一格。
+
+SHAP 放到 Day 6 末：树模型用 TreeExplainer，神经网络用 IntegratedGradients
+或 DeepExplainer（更慢），100 类上只挑几个代表类做。
 
 ### Day 6–7　RAG（`faiss_search.py` / `rag_pipeline.py` / `llm_model.py`）
 - 检索 → 组装 prompt → 调 LLM → 返回带来源的答案
