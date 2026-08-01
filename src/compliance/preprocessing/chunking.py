@@ -67,7 +67,7 @@ def chunk_dataframe_column(
     chunk_size: int = 300,
     overlap: int = 50,
 ) -> list[Chunk]:
-   chunks = []
+    chunks = []
     for _, row in df.iterrows():
         doc_id = str(row[id_col]) if id_col else str(row.name)
         chunks.extend(chunk_words(row[text_col], doc_id=doc_id, chunk_size=chunk_size, overlap=overlap))

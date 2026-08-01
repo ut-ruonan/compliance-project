@@ -50,11 +50,19 @@
 
   | 模型 | μ-F1 | macro-F1 | 来源 |
   |---|---|---|---|
-  | TF-IDF + SVM | 87.0 | 81.4 | LexGLUE 官方 |
+  | 多数类基线 | 4.94 | 0.09 | scripts/day3_baseline.py |
+  | TF-IDF + LogisticRegression | 85.16 | 76.66 | scripts/day3_baseline.py |
+  | TF-IDF + SVM（官方） | 87.0 | 81.4 | LexGLUE 官方 |
+  | **TF-IDF + LinearSVC（我的）** | **88.35** | **81.85** | scripts/day3_baseline.py，2026-08-01，validation set |
   | BERT | 87.6 | 81.8 | LexGLUE 官方 |
   | Legal-BERT | 88.2 | 83.0 | LexGLUE 官方 |
   | CaseLaw-BERT | 88.3 | 83.0 | LexGLUE 官方（当前最好） |
-  | **我的 TF-IDF + XGBoost** | ___ | ___ | Day 3 填 |
+
+  **红线已通过**：LinearSVC micro-F1 88.35 反超官方 TF-IDF+SVM 基线 1.35 分，
+  说明数据管线（LEDGAR 接入 + 质量门禁）和指标层（confusion_counts/micro_f1/macro_f1）都正确。
+  关键 TF-IDF 参数：`ngram_range=(1,2)`（保留"governing law"类词组）、`min_df=2`、`sublinear_tf=True`。
+  最差的类（Books n=0、Assigns n=3、Applicable Laws n=69 但 F1 仅 0.306）集中在样本量最小的长尾类，
+  印证了 micro/macro 差 6.5 分的原因——这是 Day 4-6 手搓 PyTorch 时要重点验证能不能改善的地方。
 
   注意 TF-IDF+SVM 与 BERT 只差 0.6 分 —— 若我的经典模型进入该区间，可主张
   "以约 1/100 的推理成本达到 BERT 级效果"，且该主张可被 leaderboard 验证。

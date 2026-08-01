@@ -25,6 +25,10 @@ import argparse
 import time
 
 import numpy as np
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import make_pipeline
+from sklearn.svm import LinearSVC
 
 from compliance.ingestion.datasets import PUBLISHED_BASELINES, load_ledgar
 from compliance.ml.metrics import evaluate, worst_classes
@@ -33,10 +37,10 @@ from compliance.ml.metrics import evaluate, worst_classes
 def fit_predict_majority(Xtr_text, ytr, Xte_text) -> np.ndarray:
     """基线 ②：不看文本，一律预测训练集里最多的那个类。
 
-    TODO(Day 3): 一行搞定。np.bincount(ytr).argmax()，然后 np.full。
     任何模型跑不赢它 = 白干。
     """
-    raise NotImplementedError
+    majority_class = np.bincount(ytr).argmax()
+    return np.full(len(Xte_text), majority_class)
 
 
 def fit_predict_linear(Xtr_text, ytr, Xte_text, kind: str) -> np.ndarray:
@@ -44,24 +48,16 @@ def fit_predict_linear(Xtr_text, ytr, Xte_text, kind: str) -> np.ndarray:
 
     kind: "logreg" | "svc"
 
-    TODO(Day 3):
-      用 sklearn.pipeline.make_pipeline 串 TfidfVectorizer + 分类器。
-
-      TfidfVectorizer 的参数决定你能不能摸到 0.87，这几个最关键：
-        · ngram_range   —— 只用 unigram 还是加 bigram？合同条款的
-                           "governing law" 是个词组，拆开信息就没了
-        · min_df        —— 出现少于几次的词直接扔掉（控制维度）
-        · sublinear_tf  —— 用 1+log(tf) 代替原始词频。长文本任务几乎总是该开
-        · lowercase / stop_words —— 法律文本里 "shall" 是停用词吗？想清楚再删
-
-      分类器：
-        logreg → LogisticRegression(max_iter=1000)
-        svc    → LinearSVC(C=?)    ← C 值自己在 validation 上调，别在 test 上调
-
-    ⚠️ 纪律：**test 集只在最后碰一次**。所有调参用 validation。
-       在 test 上调参 = 你自己制造了一次数据泄漏，跟 I-01 是同一种错误。
+    ngram_range=(1, 2) 保留"governing law"这类词组信息；
+    min_df=2 去掉只出现一次的噪声词；sublinear_tf=True 压制长文档的高频词。
     """
-    raise NotImplementedError
+    clf = LogisticRegression(max_iter=1000) if kind == "logreg" else LinearSVC(C=1.0)
+    pipeline = make_pipeline(
+        TfidfVectorizer(ngram_range=(1, 2), min_df=2, sublinear_tf=True),
+        clf,
+    )
+    pipeline.fit(Xtr_text, ytr)
+    return pipeline.predict(Xte_text)
 
 
 def report(name: str, y_true, y_pred, n_classes: int, elapsed: float, label_names) -> None:
