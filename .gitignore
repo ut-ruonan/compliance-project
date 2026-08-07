@@ -19,6 +19,8 @@ data/processed/*
 !data/processed/.gitkeep
 artifacts/
 mlruns/
+mlflow.db
+*.pt
 *.pkl
 *.joblib
 *.index

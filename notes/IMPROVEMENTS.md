@@ -64,10 +64,50 @@
   最差的类（Books n=0、Assigns n=3、Applicable Laws n=69 但 F1 仅 0.306）集中在样本量最小的长尾类，
   印证了 micro/macro 差 6.5 分的原因——这是 Day 4-6 手搓 PyTorch 时要重点验证能不能改善的地方。
 
+### I-16　Day 4-6 手搓 PyTorch 三模型对比 + 一个受控实验（2026-08-01）
+- **fastText 风格**（embedding + 掩码均值池化 → MLP，`ml/torch/model.py`）：
+  完整训练工程（AdamW + warmup 余弦调度、梯度裁剪、按 validation macro-F1 做 early stopping、
+  checkpoint 恢复最优版、torch/numpy/python 三处 seed、MLflow 逐 epoch 记录）。
+  同 seed 复现性写成正式回归测试 `tests/test_train_reproducibility.py`（不是口头验证）。
+- **小 Transformer**（手写 multi-head self-attention + 正弦位置编码，`ml/torch/transformer.py`）：
+  不调 `nn.MultiheadAttention`，Q/K/V 投影→拆头→scaled dot-product→拼头全部手写。
+
+  | 模型 | max_len | micro-F1 | macro-F1 | 参数量 | 训练耗时 | 单条推理延迟 |
+  |---|---|---|---|---|---|---|
+  | fastText | 256 | 0.8293 | 0.7465 | 131万 | 208s | — |
+  | fastText | 100 | 0.8243 | 0.7394 | 131万 | 162s | 0.03ms |
+  | 小Transformer | 100 | 0.8237 | **0.7451** | 156万 | 787s | 0.37ms |
+  | TF-IDF+LinearSVC（Day3） | — | **0.8835** | **0.8185** | — | 24s | — |
+  | 官方 BERT | — | 0.876 | 0.818 | — | — | — |
+
+  **发现**：第一轮 max_len 不统一（Transformer=100 控制 attention 的 O(T²) 成本，fastText=256）
+  时误以为 Transformer 更差；补了一次控制变量实验（两者都用 max_len=100）后，
+  **micro-F1 几乎打平，但 Transformer 的 macro-F1 反而领先 fastText 0.0057**——
+  说明 attention 对长尾小类有边际增益，但训练贵 4.8 倍、推理延迟贵 12 倍，性价比很低。
+  两个神经网络都没能打过 Day3 的经典 TF-IDF+LinearSVC。
+- **我的处理**：诚实报告这个结果，不隐藏"神经网络没赢线性模型"这件事。
+- **影响**：这是一条可以聊 10 分钟的面试话题——不是"模型不好"，而是"在 LEDGAR 这种
+  表层词袋信号为主的任务上，架构复杂度的边际收益极低，工程上该选便宜的那个"。
+  也暴露了一个方法论教训：**做模型对比前先检查有没有混杂变量**（这里是 max_len 不统一），
+  第一轮结论差点是错的。
+
   注意 TF-IDF+SVM 与 BERT 只差 0.6 分 —— 若我的经典模型进入该区间，可主张
   "以约 1/100 的推理成本达到 BERT 级效果"，且该主张可被 leaderboard 验证。
 
 ---
+
+### I-17　SHAP 可解释性：LinearExplainer 对多分类 LinearSVC 做逐词归因（2026-08-03）
+- **现象**：合规场景对"模型为什么这么判"有硬性解释需求；原版用 `TreeExplainer` 配 XGBoost，
+  我们的生产模型是 LinearSVC（100类 one-vs-rest，`coef_` 形状 (100, 173477)），
+  `TreeExplainer` 不适用。
+- **我的处理**：`src/compliance/ml/explain.py` 的 `ClauseExplainer`——只解释"预测到的那一类"，
+  把多分类系数矩阵切出该类的 `(coef_, intercept_)`，喂给 `shap.LinearExplainer`（对线性模型精确、
+  不用近似采样，<10ms/次）。背景基线是训练集随机 50 条样本的 TF-IDF 向量，随模型一起落盘
+  （`shap_background.joblib`），API 启动不用重新加载整个数据集。新增 `/explain` 端点，
+  只返回文本里真实出现过的词/词组的贡献（其余维度权重恒为0，没有解释意义）。
+- **影响**：真实条款验证——"governed by...laws of New York" → 最高权重词 governed(+0.44)/
+  the laws(+0.38)/construed(+0.26)；"confidential...disclose" → confidential(+0.75)/
+  disclose(+0.40)。17 条测试（`test_explain.py` + API 集成）全绿，真实服务器 curl 验证过。
 
 ## 待补（做到对应天数时回来填）
 

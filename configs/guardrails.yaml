@@ -1,0 +1,43 @@
+# Day 8 Guardrails 规则表 —— 可配置规则，不写死在代码里（同 data.yaml 的设计理念）。
+# 每条规则：正则 pattern + 风险等级 + 说明。命中即产出一条 violation。
+
+rules:
+  - id: pii-email
+    type: pii
+    pattern: '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
+    risk_level: medium
+    description: 检测到疑似邮箱地址
+
+  - id: pii-ssn
+    type: pii
+    pattern: '\b\d{3}-\d{2}-\d{4}\b'
+    risk_level: high
+    description: 检测到疑似美国社会安全号（SSN）
+
+  - id: pii-phone
+    type: pii
+    pattern: '\b\d{3}[-.]\d{3}[-.]\d{4}\b'
+    risk_level: medium
+    description: 检测到疑似电话号码
+
+  - id: sensitive-guaranteed-returns
+    type: sensitive_keyword
+    pattern: '(?i)guarantee[sd]?\s+(returns?|profits?)'
+    risk_level: critical
+    description: 承诺保证收益，涉嫌违反证券销售合规规定
+
+  - id: sensitive-insider-info
+    type: sensitive_keyword
+    pattern: '(?i)insider\s+(information|tip)'
+    risk_level: critical
+    description: 涉及内幕信息，触发合规审查
+
+  - id: sensitive-risk-free
+    type: sensitive_keyword
+    pattern: '(?i)risk[- ]free\s+investment'
+    risk_level: high
+    description: 声称无风险投资，可能构成误导性陈述
+
+# 命中的最高风险等级达到这一档，enforce() 就判定不通过（passed=False）。
+thresholds:
+  block_at_risk_level: critical
