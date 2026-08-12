@@ -1,4 +1,6 @@
-.PHONY: setup lint test cov eda ledgar baseline train api ui clean
+.PHONY: setup lint test cov eda ledgar baseline train api ui clean \
+	setup-registry docker-build compose-up compose-down register-model \
+	k8s-up k8s-down eval-candidates eval-retrieval
 
 VENV ?= .venv
 PY   := $(VENV)/bin/python
@@ -24,6 +26,9 @@ setup-rag:
 
 setup-api:
 	$(PIP) install -e ".[api,dev]"
+
+setup-llm:
+	$(PIP) install -e ".[llm,dev]"
 
 lint:
 	$(VENV)/bin/ruff check src tests
@@ -52,3 +57,37 @@ ui:
 clean:
 	find . -name __pycache__ -type d -exec rm -rf {} + 2>/dev/null || true
 	rm -rf .pytest_cache .coverage
+
+# ── Day 11-13 MLOps ──────────────────────────────────────────
+
+setup-registry:
+	$(PIP) install -e ".[ml,dev]"
+
+docker-build:
+	docker build -f docker/Dockerfile -t compliance-api:cpu .
+
+compose-up:
+	docker compose up -d
+
+compose-down:
+	docker compose down
+
+register-model:
+	$(PY) scripts/register_model.py
+
+k8s-up:
+	kind create cluster --name compliance --config k8s/kind-config.yaml
+	kind load docker-image compliance-api:cpu --name compliance
+	kubectl create secret generic llm-secret --from-env-file=.env
+	kubectl apply -f k8s/deployment.yaml
+
+k8s-down:
+	kind delete cluster --name compliance
+
+# ── I-11 检索质量评估 ────────────────────────────────────────
+
+eval-candidates:
+	$(PY) scripts/sample_eval_candidates.py
+
+eval-retrieval:
+	$(PY) scripts/eval_retrieval.py

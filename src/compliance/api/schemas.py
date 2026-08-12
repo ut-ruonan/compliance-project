@@ -17,6 +17,7 @@ class ClassifyResponse(BaseModel):
 class AuditRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=5000)
     top_k: int = Field(default=3, ge=1, le=10)
+    explain_top_k: int = Field(default=10, ge=1, le=30)
 
 
 class SupportingClause(BaseModel):
@@ -31,6 +32,11 @@ class GuardrailFinding(BaseModel):
     description: str
 
 
+class FeatureContributionOut(BaseModel):
+    feature: str
+    weight: float
+
+
 class AuditResponse(BaseModel):
     label: str
     label_id: int
@@ -38,12 +44,14 @@ class AuditResponse(BaseModel):
     guardrails_risk_level: str
     guardrails_violations: list[GuardrailFinding]
     supporting_clauses: list[SupportingClause]
+    contributions: list[FeatureContributionOut]
 
 
 class HealthResponse(BaseModel):
     status: str
     model_loaded: bool
     index_loaded: bool
+    rerank_ok: bool = False
 
 
 class ExplainRequest(BaseModel):
@@ -51,12 +59,29 @@ class ExplainRequest(BaseModel):
     top_k: int = Field(default=10, ge=1, le=30)
 
 
-class FeatureContributionOut(BaseModel):
-    feature: str
-    weight: float
-
-
 class ExplainResponse(BaseModel):
     label: str
     label_id: int
     contributions: list[FeatureContributionOut]
+
+
+class AnalyzeRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=5000)
+    question: str = Field(
+        default="Explain what this clause means and cite relevant precedent from similar clauses.",
+        max_length=500,
+    )
+    top_k: int = Field(default=3, ge=1, le=10)
+    explain_top_k: int = Field(default=10, ge=1, le=30)
+
+
+class AnalyzeResponse(BaseModel):
+    label: str
+    label_id: int
+    guardrails_passed: bool
+    guardrails_risk_level: str
+    guardrails_violations: list[GuardrailFinding]
+    supporting_clauses: list[SupportingClause]
+    contributions: list[FeatureContributionOut]
+    answer: str
+    llm_model: str

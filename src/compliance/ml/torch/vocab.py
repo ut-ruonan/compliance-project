@@ -46,7 +46,7 @@ class Vocab:
         texts: Iterable[str],
         min_freq: int = 2,
         tokenizer=default_tokenizer,
-    ) -> "Vocab":
+    ) -> Vocab:
         counts: Counter[str] = Counter()
         for text in texts:
             counts.update(tokenizer(text))

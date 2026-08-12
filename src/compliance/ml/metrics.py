@@ -13,9 +13,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from compliance.ingestion.datasets import PUBLISHED_BASELINES
-
 import numpy as np
+
+from compliance.ingestion.datasets import PUBLISHED_BASELINES
 
 
 @dataclass(frozen=True)

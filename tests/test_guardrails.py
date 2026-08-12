@@ -66,7 +66,7 @@ def test_medium_violation_does_not_block(engine):
 
 
 def test_enforce_redacts_pii(engine):
-    processed, result = engine.enforce("My email is jane@example.com and phone 555-987-6543.")
+    processed, _result = engine.enforce("My email is jane@example.com and phone 555-987-6543.")
     assert "jane@example.com" not in processed
     assert "555-987-6543" not in processed
     assert "[REDACTED:pii-email]" in processed

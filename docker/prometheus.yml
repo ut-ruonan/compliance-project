@@ -1,0 +1,10 @@
+# Prometheus 抓取配置——之前只做了"暴露指标"（api 的 /metrics 端点），
+# 没有真的部署一个 server 去抓取、存成时间序列。这个文件补上抓取目标。
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: compliance-api
+    static_configs:
+      # compose 网络内部走服务名，不是 localhost
+      - targets: ["api:8000"]

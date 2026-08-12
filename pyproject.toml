@@ -24,7 +24,13 @@ ml = ["xgboost>=2.0", "shap>=0.43", "matplotlib>=3.8", "mlflow>=2.9"]
 data = ["datasets>=2.16", "pyarrow>=14.0"]   # LEDGAR 走 HuggingFace datasets
 torch = ["torch>=2.1", "tqdm>=4.66"]   # Day 4-6 手搓训练
 rag = ["sentence-transformers>=2.2", "faiss-cpu>=1.7", "torch>=2.1"]
-api = ["fastapi>=0.104", "uvicorn>=0.24", "streamlit>=1.28", "python-multipart>=0.0.6", "requests>=2.31"]
+api = ["fastapi>=0.104", "uvicorn>=0.24", "streamlit>=1.28", "python-multipart>=0.0.6", "requests>=2.31", "prometheus-client>=0.19"]
+llm = ["openai>=1.40"]
+# API 运行时实际 import 的只有 shap（ml/explain.py）——xgboost/matplotlib/mlflow
+# 是训练脚本用的，从没被 app.py 的任何调用路径 import 过。镜像里装 `ml` 会把这三个
+# 用不上的包一起打进去（I-09 瘦身的一部分）。
+explain = ["shap>=0.43"]
+serve = ["compliance-analyzer[api,rag,explain,llm]"]
 dev = ["pytest>=7.4", "pytest-cov>=4.1", "ruff>=0.1", "httpx>=0.25"]
 
 [tool.setuptools.packages.find]
