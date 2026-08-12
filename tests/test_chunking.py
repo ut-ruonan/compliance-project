@@ -5,6 +5,8 @@
 （这就是三遍法第二遍的正确姿势：接口先于实现。）
 """
 
+from itertools import pairwise
+
 import pytest
 
 from compliance.preprocessing.chunking import Chunk, chunk_words
@@ -52,7 +54,7 @@ def test_adjacent_chunks_overlap_by_exactly_overlap_words():
     chunks = chunk_words(words(500), chunk_size=100, overlap=20)
     assert len(chunks) > 1
 
-    for prev, nxt in zip(chunks, chunks[1:]):
+    for prev, nxt in pairwise(chunks):
         tail = prev.text.split()[-20:]
         head = nxt.text.split()[:20]
         assert tail == head, f"块 {prev.index}/{nxt.index} 之间重叠不对"

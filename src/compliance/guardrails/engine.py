@@ -87,7 +87,7 @@ class GuardrailsEngine:
         self.block_at_risk_level = block_at_risk_level
 
     @classmethod
-    def from_config(cls, path: str | Path = "configs/guardrails.yaml") -> "GuardrailsEngine":
+    def from_config(cls, path: str | Path = "configs/guardrails.yaml") -> GuardrailsEngine:
         rules, block_at = load_rules(path)
         return cls(rules, block_at)
 

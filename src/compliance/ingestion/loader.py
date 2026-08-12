@@ -29,7 +29,7 @@ class DataProfile:
         return "\n".join([
             f"rows={self.n_rows}  unique_texts={self.n_unique_texts}  dup_rate={self.duplicate_rate:.1%}",
             f"conflicting_labels={self.n_conflicting_labels}",
-            f"top labels: " + ", ".join(f"{k}={v:.1%}" for k, v in top),
+            "top labels: " + ", ".join(f"{k}={v:.1%}" for k, v in top),
         ])
 
 def load_config(path: str | Path = "configs/data.yaml") -> dict:

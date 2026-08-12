@@ -45,5 +45,27 @@ if st.button("分析", type="primary"):
             else:
                 st.info("没有可用的检索索引，或未找到相似条款。")
 
+if st.button("🤖 LLM 深度分析", help="调用 /analyze——会真的花钱调用 LLM，所以是独立按钮，不跟着「分析」自动触发"):
+    if not text.strip():
+        st.warning("请先输入条款内容。")
+    else:
+        with st.spinner("调用 LLM 生成分析…"):
+            try:
+                resp = requests.post(
+                    f"{API_URL}/analyze", json={"text": text, "top_k": top_k}, timeout=60
+                )
+                resp.raise_for_status()
+            except requests.HTTPError as e:
+                if e.response is not None and e.response.status_code == 503:
+                    st.error(f"LLM 不可用：{e.response.json().get('detail', e)}")
+                else:
+                    st.error(f"请求失败：{e}")
+            except requests.RequestException as e:
+                st.error(f"请求 API 失败：{e}")
+            else:
+                result = resp.json()
+                st.markdown(f"### LLM 分析（{result['llm_model']}）")
+                st.write(result["answer"])
+
 st.markdown("---")
 st.caption("学习项目，使用公开的 LEDGAR 数据集（LexGLUE）。")

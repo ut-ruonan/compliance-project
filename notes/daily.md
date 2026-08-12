@@ -71,3 +71,66 @@
 3. 收获：真实条款验证归因方向完全合理（governed/laws→Governing Laws；confidential/disclose→Confidentiality），17条测试+真实curl验证全过。
 
 全项目测试：78 passed。
+
+## Day 补充 — 2026-08-06（LLM 生成层，补齐 RAG 最后一环）
+1. 能。/audit止步于检索（分类+guardrails+原始条款摘录）→ 新增独立/analyze端点：分类+guardrails+RAG检索 + LLM（OpenAI gpt-4o-mini）把检索结果组织成带来源的分析。/audit和/analyze职责分离，前者免费确定性，后者才花LLM调用的钱。
+2. 原版没做的：原版架构图画了"RAG→LLM"这一环但我们之前一直没接；system prompt明确限定"只能基于提供的条款回答、必须声明这是话题分类不是合规判定"；LLM生成器懒加载，没配key不拖垮整个API，只在真正调/analyze时503。
+3. 收获：真实调用验证——模型不仅正确引用了3条来源做对比，还主动加上了"无法从这些信息得出合规判定"的限定，system prompt里要的边界被忠实执行了。这比"能跑通"更重要——证明了prompt设计本身在起作用。11条新测试+全项目86/86通过。
+
+安全教训：IDE的"文件已修改"系统通知会把.env明文差异直接推进对话上下文——即使按最佳实践把key放进.env而不是聊天里贴，这条自动通知还是让key进了对话记录。测完之后要提醒去源头轮换key。
+
+## Day 补充2 — 2026-08-06（Privacy Hashing，补齐Day0架构图最后一格）
+1. 能。Day0架构图的Privacy Hashing原版从没实现，LEDGAR也没有author_id这种真实敏感字段——真正该哈希的是我们自己造的doc_id（一直原样透出LEDGAR原始行号，等于把数据集内部结构泄露给外部）。hash_id()（SHA256+salt，截断16位hex）只在API边界（_retrieve()）调用，内部Chunk仍存原始id方便调试。
+2. 原版没做的：原设想是"哈希敏感字段"，我们判断出真正该保护的是"内部标识符不要泄露数据集结构"这个不同但相关的问题，没有生搬硬套原设想。
+3. 收获：哈希只做在系统边界、不做在内部存储——这个设计取舍本身就是面试话题。5条测试+全项目91/91通过，真实curl验证过（doc_id从"2735"变成"521ae0e2ee76b5f1"，检索内容不受影响）。
+
+## Day 11-13 — 2026-08-06（MLOps：Docker/compose/监控/Registry/CI/K8s）
+1. 能。docker/Dockerfile（builder装依赖→runtime只拷贝venv+代码，模型权重不打进镜像走挂载）→ docker-compose.yml（api+ui+mlflow三服务内网互通）→ compliance/monitoring/（结构化日志+Prometheus三类指标）→ compliance/registry/mlflow_registry.py（注册+加载）→ CI（先发现现有配置已经装不全依赖，修复）→ k8s/（kind集群+hostPath挂载模型+探针+资源限额+HPA）。六块怎么接都能画出来：镜像只装代码，模型权重独立于代码版本演进，这条线贯穿docker挂载卷和k8s hostPath两处。
+2. 原版没做的：真实数字对比而不是空谈"瘦身"——单阶段+全部extras是7.04GB，多阶段+CPU-only torch+瘦身extras是0.54GB，13倍；发现PyPI默认torch会带一整套用不上的GPU依赖，这个坑很容易被忽略；CI其实一直是坏的（装不全依赖+16个lint错误），顺手修掉而不是绕过；HPA不只是声明YAML，装了metrics-server+kind专用补丁让它显示真实CPU%而不是`<unknown>`。
+3. 下一步：I-11 RAG 20条查询评估集（需要我自己的领域判断，之前一直搁置）；Day 14收尾——README架构图+一条命令启动+评估结果表。
+
+踩的坑：macOS ControlCenter占了5000端口（mlflow改映射5001）；本机之前跑的streamlit进程占了8501（改映射8502，没有杀掉别人的进程）；MLflow Model Registry第一次配置`default-artifact-root`给了容器内本地路径，客户端在宿主机上直接报`OSError: Read-only file system`——要用`mlflow-artifacts:`这个特殊scheme走tracking server代理，而不是让客户端直连服务器容器的文件系统。
+
+全项目测试：91 passed，覆盖率80%。
+
+## Day 14前置 — 2026-08-08（I-11 RAG检索质量评估）
+1. 能。sample_eval_candidates.py（按类别分层抽样给候选）→ 自己挑20条、复述成人话查询而不是抄原文→ eval_retrieval.py算recall@5+MRR。整条链路怎么接都能画：doc_id就是LEDGAR validation集reset_index后的行号，索引里的chunk doc_id和这个直接对得上，不用反查。
+2. 原版没做的：原版根本没有检索质量评估这一步。我们不但做了，还发现"精确doc_id"这个评估方法本身对LEDGAR这种重复boilerplate很多的数据集偏严格，加了"同类别即算命中"的第二指标，两个数字一起看才是完整故事。
+3. 收获：45%（精确）vs 80%（同类别）——但不能止步于此就下结论，得把剩下20%"连同类别都没中"的也逐条查证据。查完发现全部指向LEDGAR自己的100类标签体系有重叠/不一致（Indemnity/Indemnifications、Enforcements/Severability是同一概念拆两类；Organizations查询命中的Authorizations其实内容上更贴切；最离谱一条是期望条款本身被LEDGAR标错了类别，检索模型是对的）。这是这个项目目前最好的一条"诊断能力"面试故事：指标不好看，先怀疑评估方法，但也不能为了让自己心安就笼统归因——每一条miss都要有具体证据，不是猜的。
+
+全项目测试：91 passed，覆盖率80%。
+
+## Day 14前置2 — 2026-08-08（试换embedding模型，顺手挖出一个真实segfault）
+1. 能。想验证recall@5低是不是MiniLM模型能力不够，换all-mpnet-base-v2对比——中途把device从"自动选择"改成显式"cpu"，pytest直接段错误崩溃，不是报错是整个进程被杀。一路排查：先去掉管道拿到真实退出码139(SIGSEGV)，缩小到test_api.py，栈帧显示崩在torch的layer_norm CPU内核——是faiss和torch各自的OpenMP线程池在同一进程里抢线程，MPS路径下这个问题被"自动选中GPU"意外掩盖了。
+2. 原版没做的：第一次猜的修法(只压faiss线程)验证后发现没用，还是崩，逼着往下查才发现torch自己的CPU并行内核也要压——没有停在"看起来修好了"就走，一路验证到真的稳定通过。最后用`faiss.omp_set_num_threads(1)`+`torch.set_num_threads(1)`而不是图省事的全局环境变量，不连累sklearn/SHAP。
+3. 收获：真正的实验结果——mpnet和MiniLM的recall@5(精确/同类别)完全一样(45%/80%)，命中的还是同样那9条查询，只有MRR从0.237涨到0.325。结论：这次瓶颈是数据层面的(语料重复+标签体系重叠)，不是模型能力不够，换15倍建索引时间的大模型基本没用在刀刃上。"实测验证后决定不换模型"本身就是工程判断的证据，不是偷懒。
+
+全项目测试：91 passed，覆盖率80%。
+
+## Day 14前置3 — 2026-08-08（主动查bug，找到/analyze的guardrails没真拦）
+1. 能。/analyze算出guardrails_passed=False之后代码继续往下走，照样调用付费LLM——这个字段只是摆设，不影响行为。更严重的是真正拼进LLM prompt的是question字段，但guardrails.enforce()从头到尾只查过text，question完全免检。
+2. 原版没做的：这是主动代码审查挖出来的，不是被动测出来的。之前的测试只测了/audit（纯报告端点，没有下游动作，这么写没问题），没人测过/analyze这条真正有后果的路径——测试覆盖的盲区正好对应bug藏身的地方。修复后加了2条测试，用FakeGenerator记调用次数来证明"真的没调用"，不是只看响应字段说了什么。
+3. 收获：真实容器上三种场景都curl验证过——text违规拦截、question违规拦截(之前的漏洞)、都干净时正常走真实LLM不受影响。这提醒了一个通用教训：**一个检查如果算出了结果但没有代码依赖这个结果做分支判断，这个检查就是摆设**——review的时候要主动搜"这个bool值之后被谁用了"，而不是看到有检查就默认它在生效。
+
+全项目测试：93 passed，覆盖率77%（mlflow_registry.py 没测试覆盖——只有真起 tracking server 才能测，本地跑的时候没连，先记一笔）。
+
+## Day 14前置4 — 2026-08-08（Reranking，顺手挖到比segfault更隐蔽的bug）
+1. 能。DocumentIndex.search()加rerank/candidate_k参数——FAISS粗召回top-20，cross-encoder重新打分排序取top-5。eval_retrieval.py加--rerank复用同一套评估集直接对比。
+2. 原版没做的：第一次跑--rerank，结果跟不重排逐条一模一样——正常情况下20条查询不可能巧合到排序完全不变，起了疑心去查，发现cross-encoder在这台Mac的CPU上返回的分数全是nan。不报错不崩溃，排序看起来正常跑完，实际毫无意义——比segfault更危险，崩溃会被立刻发现，NaN是静默腐败。换MPS跑同一个模型就正常，加了显式NaN校验。
+3. 收获：两点。第一，没有停在"本地能跑就行"——猜测生产环境的Docker/K8s全是CPU大概率也会中招，但真的进容器里跑了一遍验证，结果发现torch在Linux CPU上是正常的，这个bug是Apple Silicon那条CPU路径特有的，猜测是错的，靠实测才知道。第二，真实效果：recall@5(同类别)80%→85%，MRR 0.237→0.379，是三次实验里提升最大的一次，比换embedding模型还好——回头看，猜哪个方向有效和实际测出来的排名不完全一致（一开始以为换模型更有希望），这也是坚持"每个方案都要实测"的价值所在。
+
+全项目测试：93 passed，覆盖率77%。
+
+## Day 14前置5 — 2026-08-08（reranking+SHAP接进/audit和/analyze）
+1. 能。_retrieve()默认rerank=True，接住NaN报错降级为不重排；AuditRequest/AnalyzeRequest加explain_top_k，响应加contributions，一次调用拿到分类+guardrails+检索+归因，不用再为归因单独调/explain。reranker挪进lifespan跟分类器一起提前加载+冒烟检索，/health加rerank_ok字段。
+2. 原版没做的：库层（search()对NaN直接抛错）和应用层（_retrieve()接住错误优雅降级）分工清楚，不是一股脑try/except糊住；reranker启动时就冒烟测试，不等用户第一次请求才发现问题。
+3. 收获：真实容器验证过——/audit的supporting_clauses确实换成了重排后的结果（第二条内容变了），contributions权重符合预期，/health显示rerank_ok:true。这次没有新发现的bug，纯粹是把已经验证过收益的两个功能（I-24前置的SHAP、I-25的reranking）真正接进用户会调用的路径——之前测试和评估脚本测出来的结论，不接进生产端点就只是纸面结论。
+
+全项目测试：94 passed。
+
+## Day 14前置6 — 2026-08-08（Prometheus其实没部署，用户主动发现的）
+1. 能。docker/prometheus.yml抓取配置+docker-compose.yml加prometheus服务，target指向compose网络里的api:8000。
+2. 原版没做的：这次不是我先查出来的，是用户直接问"我们普罗米修斯是不是没部署"——查了才发现确实只做了一半，/metrics端点是真的，但从来没有server去抓取存储，之前的"验证"全是手动curl看数据在不在，不是Prometheus真的在监控。
+3. 收获：暴露指标和真正在监控是两回事，中间少了个消费者组件。真实验证：/api/v1/targets显示health:up，http_requests_total查出来的计数(35次health、4次audit、2次analyze)跟实际发出的请求次数完全对得上。这次提醒了一个更大的教训：手动curl这种验证方式看着"真实"，其实会掩盖"没有持续运行的组件在消费这些数据"这种缺口，得靠别人换个角度问一句才发现。
+
+全项目测试：94 passed（本次改动是纯 infra，src/ 没变）。

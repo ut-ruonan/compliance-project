@@ -3,8 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import pandas as pd
+from sklearn.model_selection import GroupShuffleSplit, train_test_split
 
-from sklearn.model_selection import train_test_split, GroupShuffleSplit
 
 @dataclass(frozen=True)
 class Split:

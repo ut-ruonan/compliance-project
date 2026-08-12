@@ -1,0 +1,68 @@
+# api + ui + mlflow + prometheus 四服务（Day 11-13）。
+#
+# 模型权重不打进镜像（见 docker/Dockerfile 顶部注释）——本地跑用 bind mount，
+# 生产环境应该换成从 MLflow Model Registry 拉取或者预热好的只读卷/PVC。
+#
+# prometheus 是 I-27 补的——之前只做了"api 暴露 /metrics"，没有真的部署一个
+# server 去抓取、存成时间序列，等于监控只完成了一半。
+services:
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./docker/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    depends_on:
+      api:
+        condition: service_healthy
+
+  mlflow:
+    build:
+      context: .
+      dockerfile: docker/mlflow.Dockerfile
+    ports:
+      # 宿主机 5000 在 macOS 上被 AirPlay Receiver 占用，映射到 5001 避免冲突。
+      # 容器内部还是监听 5000，服务间(api -> mlflow)走 compose 网络不受影响。
+      - "5001:5000"
+    volumes:
+      - mlflow-data:/mlflow
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./artifacts:/app/artifacts:ro
+    env_file:
+      - .env
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+    depends_on:
+      - mlflow
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  ui:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    command: ["streamlit", "run", "src/compliance/api/ui.py", "--server.port=8501", "--server.address=0.0.0.0"]
+    ports:
+      # 8501 被本机之前手动起的 streamlit 进程占用，映射到 8502
+      - "8502:8501"
+    environment:
+      API_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  mlflow-data:
+  prometheus-data:

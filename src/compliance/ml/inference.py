@@ -15,6 +15,7 @@ ARTIFACT_DIR = Path("artifacts/linear_svc")
 class Prediction:
     label: str
     label_id: int
+    confidence: float
 
 
 class ClauseClassifier:
@@ -24,7 +25,7 @@ class ClauseClassifier:
         self.metadata = metadata
 
     @classmethod
-    def load(cls, artifact_dir: str | Path = ARTIFACT_DIR) -> "ClauseClassifier":
+    def load(cls, artifact_dir: str | Path = ARTIFACT_DIR) -> ClauseClassifier:
         artifact_dir = Path(artifact_dir)
         pipeline_path = artifact_dir / "pipeline.joblib"
         metadata_path = artifact_dir / "metadata.json"
@@ -37,5 +38,12 @@ class ClauseClassifier:
         return cls(pipeline, metadata["label_names"], metadata)
 
     def predict(self, text: str) -> Prediction:
-        label_id = int(self.pipeline.predict([text])[0])
-        return Prediction(label=self.label_names[label_id], label_id=label_id)
+        # decision_function 一次调用同时给出分类结果（argmax）和置信度代理值
+        # （LinearSVC 多分类默认 ovr，sklearn 内部 predict() 本身就是对
+        # decision_function 取 argmax，这里直接复用不用跑两遍管线）。
+        # 这不是概率——LinearSVC 没有 predict_proba；分类margin 对监控置信度
+        # 分布、发现模型退化（分数普遍走低）已经够用。
+        scores = self.pipeline.decision_function([text])[0]
+        label_id = int(scores.argmax())
+        confidence = float(scores[label_id])
+        return Prediction(label=self.label_names[label_id], label_id=label_id, confidence=confidence)

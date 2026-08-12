@@ -40,7 +40,7 @@ class ClauseExplainer:
         self.feature_names = self.vectorizer.get_feature_names_out()
 
     @classmethod
-    def load(cls, artifact_dir: str | Path = ARTIFACT_DIR) -> "ClauseExplainer":
+    def load(cls, artifact_dir: str | Path = ARTIFACT_DIR) -> ClauseExplainer:
         artifact_dir = Path(artifact_dir)
         pipeline = joblib.load(artifact_dir / "pipeline.joblib")
         background = joblib.load(artifact_dir / "shap_background.joblib")

@@ -1,0 +1,15 @@
+# kind 集群本身跑在 Docker 容器里，看不到宿主机文件系统——
+# extraMounts 把宿主机的 artifacts/（训练产物，故意不打进镜像，
+# 见 docker/Dockerfile 顶部注释）挂进 control-plane 节点，
+# Pod 再通过 hostPath 卷挂载这份数据（对应 deployment.yaml）。
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    extraMounts:
+      - hostPath: /Users/rubyniu/Desktop/compliance-project/artifacts
+        containerPath: /mnt/artifacts
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 30080
+        protocol: TCP
